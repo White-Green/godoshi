@@ -39,6 +39,7 @@ oauth2 = { default-features = false, features = [
   "timing-resistant-secret-traits",
 ], version = "5.0.0" }
 percent-encoding = "2.3.2"
+ring = { features = ["wasm32_unknown_unknown_js"], version = "0.17.14" }
 rusty-s3 = { default-features = false, features = [
   "rustcrypto",
   "wasm_bindgen",
