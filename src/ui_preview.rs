@@ -21,7 +21,9 @@ const SAMPLE_TEXT: &str = "合同誌のサンプル原稿\n\n画面の確認用�
 pub async fn router() -> Router {
     // Recreate the same seed for every request, so reloads and pagination are reproducible.
     let state = seed().await;
-    let mut router = Router::new().route("/", axum::routing::get(async || Redirect::to("/demo/")));
+    let mut router = Router::new()
+        .route("/", axum::routing::get(async || Redirect::to("/demo/")))
+        .nest_service("/admin", crate::operator::preview(state.clone()));
     for name in ["demo", "empty"] {
         let project = state.projects().find_project(name).await.unwrap().unwrap();
         let user = state.users().project(project.id).find_member(UserId::new(1)).await.unwrap().unwrap();
