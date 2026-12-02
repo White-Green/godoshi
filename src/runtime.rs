@@ -173,7 +173,7 @@ fn router(env: Env) -> Router {
     let auth_layer = axum::middleware::from_fn_with_state(state.clone(), auth::middleware::<AppState>);
     let project_layer = axum::middleware::from_fn_with_state(state.clone(), project::middleware::<AppState>);
     Router::new()
-        .nest_service("/~admin", operator::route(state.clone()))
+        .nest_service("/admin", operator::route(state.clone()))
         .nest("/auth", auth::route())
         .nest("/upload", app::upload::route())
         .nest_service(

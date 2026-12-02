@@ -1,16 +1,22 @@
 # 運営管理画面
 
-`https://godoshi.white-green.net/~admin` からプロジェクトの作成と管理者の割り当てを行います。
+`https://godoshi.white-green.net/admin` からプロジェクトの作成と管理者の割り当てを行います。
 既存の `/{project}/admin` は引き続きDiscord認証によるプロジェクト別の管理画面です。
-`admin` はプロジェクト名に使用できます。既存ルートと衝突する `auth`・`upload` は新規作成できません。
+運営管理ルートと衝突する `admin` はプロジェクト名として予約します。`auth`・`upload` と同様、新規作成できません。
+旧URLの `/~admin` は管理ルートとして使用しません。
+
+デプロイ前に既存データに `admin` という名前のプロジェクトがないことを確認してください。
+既存の `admin` プロジェクトは `/admin/` で利用できなくなり、エンコードしたURLからのアクセスも拒否します。
+この変更で既存のDBデータを削除・改名することはありません。
 
 ## 本番で有効にする手順
 
 このPRはAccess Application・Policy・Workerの本番設定を変更しません。管理画面は以下の設定が揃うまで403を返します。
 
 1. Cloudflare Zero Trustで、このサイト専用のSelf-hosted Access Applicationを作成します。
-   対象は `godoshi.white-green.net/~admin` と `godoshi.white-green.net/~admin/*` の両方です。
+   対象は `godoshi.white-green.net/admin` と `godoshi.white-green.net/admin/*` の両方です。
    ワイルドカードだけで親パスが保護されるとは扱わず、末尾スラッシュ付きも確認します。
+   以前の `/~admin` 用Applicationを設定済みの場合は、対象パスを `/admin` と `/admin/*` に変更します。
 2. 本人のメールアドレス1件だけを許可するAllow Policyを設定し、既存のメール認証方式を使用します。
    EveryoneやBypassのPolicyを追加しないでください。他のAccess ApplicationのAUDは流用しません。
 3. 本番Workerに以下を設定します。デプロイで消えないよう、この構成ではWranglerのsecretを利用できます。
@@ -51,8 +57,8 @@
 
 ## 検証
 
-`npm run preview` の読み取り専用サンプルでも `http://localhost:8787/~admin` と
-`/~admin/projects/1` からレイアウトを確認できます。実データ・本番認証は使わず、書き込みはできません。
+`npm run preview` の読み取り専用サンプルでも `http://localhost:8787/admin` と
+`/admin/projects/1` からレイアウトを確認できます。実データ・本番認証は使わず、書き込みはできません。
 
 ```sh
 cargo test --locked
@@ -76,7 +82,7 @@ WorkerテストではMiniflareのD1を使い、同時作成・一意性・権限
 | --- | --- |
 | 未ログイン・別メールで親パス、末尾 `/`、配下を開く | Accessで認証要求または拒否。管理データは返らない |
 | 偽造JWT、別ApplicationのJWT、メールヘッダーだけで直接要求 | Workerで403。DB変更なし |
-| `/%7Eadmin`、`/%7eadmin`、二重エンコード、エンコードした区切り文字、連続スラッシュ、`.`・`..` | 正規化後に管理ルートへ到達した場合も同じ認証が必須。それ以外は拒否または404 |
+| `/%61dmin`、`/a%64min`、二重エンコード、エンコードした区切り文字、連続スラッシュ、`.`・`..` | 正規化後に管理ルートへ到達した場合も同じ認証が必須。それ以外は拒否または404 |
 | 別ホスト・workers.dev・Version URL | 公開無効、またはWorkerで403 |
 | 別OriginまたはOriginなしのPOST、CSRFトークンの欠落・偽造・別セッション | 更新拒否。DB変更なし |
 | 本人による管理者付与・解除、同名プロジェクトの再送信 | 他権限・他プロジェクトは維持。同名は409で拒否 |

@@ -9,7 +9,7 @@ fn verifies_real_rsa_signatures_and_rejects_invalid_tokens() {
         let mut router = router(TestState::default());
         for overrides in [json!({}), json!({"aud":"operator-app"}), json!({"email":"OWNER@example.com"})] {
             let jwt = token(overrides, json!({}));
-            let response = router.call(request("/~admin", &jwt).body(Body::empty()).unwrap()).await.unwrap();
+            let response = router.call(request("/admin", &jwt).body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(response.headers()["cache-control"], "no-store");
         }
@@ -38,7 +38,7 @@ fn verifies_real_rsa_signatures_and_rejects_invalid_tokens() {
         bytes[0] ^= 1;
         invalid.push(format!("{input}.{}", URL_SAFE_NO_PAD.encode(bytes)));
         for jwt in invalid {
-            let response = router.call(request("/~admin", &jwt).body(Body::empty()).unwrap()).await.unwrap();
+            let response = router.call(request("/admin", &jwt).body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
             assert_eq!(response.headers()["cache-control"], "no-store");
         }
@@ -77,7 +77,7 @@ fn fails_closed_for_missing_configuration_unavailable_keys_and_bad_key_metadata(
         for state in states {
             assert_eq!(
                 router(state)
-                    .call(request("/~admin", &jwt).body(Body::empty()).unwrap())
+                    .call(request("/admin", &jwt).body(Body::empty()).unwrap())
                     .await
                     .unwrap()
                     .status(),
@@ -94,10 +94,10 @@ fn rejects_email_only_authentication_duplicate_headers_and_email_mismatch() {
         let jwt = token(json!({}), json!({}));
         for request in [
             Request::builder()
-                .uri(format!("{BASE_URL}/~admin"))
+                .uri(format!("{BASE_URL}/admin"))
                 .header("cf-access-authenticated-user-email", "owner@example.com"),
-            request("/~admin", &jwt).header("cf-access-authenticated-user-email", "other@example.com"),
-            request("/~admin", &jwt).header(JWT_HEADER, &jwt),
+            request("/admin", &jwt).header("cf-access-authenticated-user-email", "other@example.com"),
+            request("/admin", &jwt).header(JWT_HEADER, &jwt),
         ] {
             assert_eq!(
                 router.call(request.body(Body::empty()).unwrap()).await.unwrap().status(),
@@ -114,10 +114,10 @@ fn rejects_alternate_hosts_and_cross_origin_or_originless_writes() {
         let mut router = router(state.clone());
         let jwt = token(json!({}), json!({}));
         for url in [
-            "https://preview.workers.dev/~admin",
-            "https://godoshi.test.evil.example/~admin",
-            "http://godoshi.test/~admin",
-            "https://godoshi.test:444/~admin",
+            "https://preview.workers.dev/admin",
+            "https://godoshi.test.evil.example/admin",
+            "http://godoshi.test/admin",
+            "https://godoshi.test:444/admin",
         ] {
             let req = Request::builder()
                 .uri(url)
@@ -134,7 +134,7 @@ fn rejects_alternate_hosts_and_cross_origin_or_originless_writes() {
             Some("https://godoshi.test.evil.example"),
             Some("https://godoshi.test/path"),
         ] {
-            let mut req = request("/~admin/projects", &jwt).method("POST");
+            let mut req = request("/admin/projects", &jwt).method("POST");
             if let Some(origin) = origin {
                 req = req.header("origin", origin);
             }
@@ -143,7 +143,7 @@ fn rejects_alternate_hosts_and_cross_origin_or_originless_writes() {
                 StatusCode::FORBIDDEN
             );
         }
-        let req = request("/~admin/projects", &jwt)
+        let req = request("/admin/projects", &jwt)
             .method("POST")
             .header("origin", BASE_URL)
             .header("sec-fetch-site", "cross-site");

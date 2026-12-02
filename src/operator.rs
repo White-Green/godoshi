@@ -51,7 +51,7 @@ pub fn preview(state: crate::test_support::TestConfig) -> Router {
 /// </head><body class="bg-body-tertiary">
 /// <a class="visually-hidden-focusable d-block bg-white p-2" href="#main">本文へ移動</a>
 /// <header class="text-bg-dark py-3"><div class="container d-flex flex-wrap align-items-baseline gap-3">
-/// <a class="fs-5 fw-bold text-white text-decoration-none" href="/~admin">Godoshi</a><span class="small">運営管理</span>
+/// <a class="fs-5 fw-bold text-white text-decoration-none" href="/admin">Godoshi</a><span class="small">運営管理</span>
 /// </div></header>
 /// <main id="main" class="container py-4">{{ inner|safe }}</main>
 /// </body></html>
@@ -94,17 +94,17 @@ fn check_csrf(csrf: &CsrfToken, submitted: &str) -> Result<(), Error> {
 /// {% for project in projects %}
 /// <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3 p-3">
 /// <div class="text-break fw-semibold">{{ project.name }}</div>
-/// <a class="btn btn-outline-primary btn-sm" href="/~admin/projects/{{ project.id }}">管理者を設定<span class="visually-hidden">：{{ project.name }}</span></a>
+/// <a class="btn btn-outline-primary btn-sm" href="/admin/projects/{{ project.id }}">管理者を設定<span class="visually-hidden">：{{ project.name }}</span></a>
 /// </li>
 /// {% else %}<li class="list-group-item p-4 text-body-secondary">プロジェクトはまだありません。</li>{% endfor %}
 /// </ul></section></div>
 /// <div class="col-lg-4"><section class="card"><div class="card-body">
 /// <h2 class="h5 mb-3">プロジェクトを作成</h2>
-/// <form action="/~admin/projects" method="post">
+/// <form action="/admin/projects" method="post">
 /// <input type="hidden" name="csrf" value="{{ csrf }}" />
 /// <label class="form-label" for="project-name">プロジェクト名</label>
 /// <input id="project-name" class="form-control" name="name" required pattern="[A-Za-z0-9_-]+" aria-describedby="project-name-help" />
-/// <p id="project-name-help" class="form-text">URLに使う名前です。半角英数字・ハイフン・アンダースコアが使えます。auth・uploadは使用できません。</p>
+/// <p id="project-name-help" class="form-text">URLに使う名前です。半角英数字・ハイフン・アンダースコアが使えます。admin・auth・uploadは使用できません。</p>
 /// <button class="btn btn-primary" type="submit">作成して管理者を設定</button>
 /// </form></div></section></div>
 /// </div>
@@ -140,10 +140,10 @@ where
 {
     check_csrf(&csrf, &form.csrf)?;
     let name = ProjectName::new(form.name.into())
-        .filter(|name| !matches!(name.as_ref(), "auth" | "upload"))
+        .filter(|name| !matches!(name.as_ref(), "admin" | "auth" | "upload"))
         .ok_or((
             StatusCode::BAD_REQUEST,
-            "プロジェクト名は半角英数字・ハイフン・アンダースコアで入力してください。auth・uploadは使用できません。",
+            "プロジェクト名は半角英数字・ハイフン・アンダースコアで入力してください。admin・auth・uploadは使用できません。",
         ))?;
     let project = state
         .projects()
@@ -151,12 +151,12 @@ where
         .await
         .map_err(storage_error)?
         .ok_or((StatusCode::CONFLICT, "このプロジェクト名はすでに使われています。"))?;
-    Ok(Redirect::to(&format!("/~admin/projects/{}?created=true", project.id)).into_response())
+    Ok(Redirect::to(&format!("/admin/projects/{}?created=true", project.id)).into_response())
 }
 
 /// ```askama
 /// <nav aria-label="パンくずリスト"><ol class="breadcrumb">
-/// <li class="breadcrumb-item"><a href="/~admin">プロジェクト一覧</a></li><li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
+/// <li class="breadcrumb-item"><a href="/admin">プロジェクト一覧</a></li><li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
 /// </ol></nav>
 /// <h1 class="h2 fw-bold mb-3 text-break">{{ project.name }} の管理者設定</h1>
 /// <p><a href="/{{ project.name }}/admin">プロジェクトの管理画面を開く</a><span class="text-body-secondary small">（Discordでログイン）</span></p>
@@ -166,7 +166,7 @@ where
 /// <h2 class="h5 mb-3">参加者の管理者権限</h2>
 /// <p class="text-body-secondary">寄稿者・レビュワーの権限はそのまま維持されます。</p>
 /// {% for member in members %}
-/// <form class="border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-3" action="/~admin/projects/{{ project.id }}/administrators/{{ member.user_id() }}" method="post">
+/// <form class="border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-3" action="/admin/projects/{{ project.id }}/administrators/{{ member.user_id() }}" method="post">
 /// <input type="hidden" name="csrf" value="{{ csrf }}" />
 /// <div class="text-break"><span class="fw-semibold">{{ member.username() }}</span>
 /// {% if member.is_admin() %}<span class="badge text-bg-primary ms-2">管理者</span>{% endif %}</div>
@@ -180,7 +180,7 @@ where
 /// </div></section>
 /// <section class="card"><div class="card-body">
 /// <h2 class="h5 mb-3">管理者を追加</h2>
-/// <form action="/~admin/projects/{{ project.id }}/administrators" method="post">
+/// <form action="/admin/projects/{{ project.id }}/administrators" method="post">
 /// <input type="hidden" name="csrf" value="{{ csrf }}" />
 /// <label class="form-label" for="username">Discord ユーザー名</label>
 /// <input id="username" class="form-control" name="username" required maxlength="32" aria-describedby="username-help" />
@@ -269,7 +269,7 @@ where
             DiscordInitMemberError::DuplicatedUsername => (StatusCode::CONFLICT, "同名のDiscordユーザーが複数いるため追加できません。"),
             DiscordInitMemberError::Other(err) => storage_error(err),
         })?;
-    Ok(Redirect::to(&format!("/~admin/projects/{id}?saved=true")).into_response())
+    Ok(Redirect::to(&format!("/admin/projects/{id}?saved=true")).into_response())
 }
 
 #[derive(Deserialize)]
@@ -292,7 +292,7 @@ where
     if !state.projects().set_project_admin(id, user, form.admin).await.map_err(storage_error)? {
         return Err((StatusCode::NOT_FOUND, "このプロジェクトの参加者が見つかりません。"));
     }
-    Ok(Redirect::to(&format!("/~admin/projects/{id}?saved=true")).into_response())
+    Ok(Redirect::to(&format!("/admin/projects/{id}?saved=true")).into_response())
 }
 
 #[cfg(test)]

@@ -55,48 +55,63 @@ export async function runOperatorTests(manifest) {
       await db.batch(sql.split(";").map((statement) => statement.trim()).filter(Boolean).map((statement) => db.prepare(statement)));
     }
 
-    const page = await get("/~admin");
+    const page = await get("/admin");
     assert.equal(page.status, 200);
     assert.equal(page.headers.get("cache-control"), "no-store");
     csrf = (await page.text()).match(/name="csrf" value="([^"]+)"/)[1];
     for (const token of ["invalid", jwt({ email: "other@example.com" }), jwt({ aud: ["blog-app"] }), jwt({ exp: 1 }), `${valid.slice(0, -12)}AAAAAAAAAAAA`]) {
-      assert.equal((await get("/~admin", { headers: { "cf-access-jwt-assertion": token } })).status, 403);
+      assert.equal((await get("/admin", { headers: { "cf-access-jwt-assertion": token } })).status, 403);
     }
-    assert.equal((await get("/~admin", { headers: { "cf-access-authenticated-user-email": "owner@example.com" } })).status, 403);
+    assert.equal((await get("/admin", { headers: { "cf-access-authenticated-user-email": "owner@example.com" } })).status, 403);
     console.log("Operator Worker: RSA authentication and rejection passed");
 
-    for (const path of ["/~admin", "/~admin/", "/~admin/projects", "/~admin/projects/1", "/%7Eadmin", "/%257Eadmin", "/x/../~admin", "/~admin//projects"]) {
+    for (const path of ["/admin", "/admin/", "/admin/projects", "/admin/projects/1", "/%61dmin", "/%2561dmin", "/x/../admin", "/admin//projects"]) {
       const response = await get(path, { headers: {} });
       assert.ok(!response.ok, `${path}: ${response.status}`);
     }
-    assert.equal((await worker.dispatchFetch("https://preview.workers.dev/~admin", { headers })).status, 403);
+    assert.equal((await worker.dispatchFetch("https://preview.workers.dev/admin", { headers })).status, 403);
+    for (const path of ["/~admin", "/~admin/", "/~admin/projects", "/%7Eadmin"]) {
+      const response = await get(path);
+      assert.ok(response.status >= 400 && response.status < 500, `old route ${path}: ${response.status}`);
+    }
     console.log("Operator Worker: path and host boundaries passed");
 
-    assert.equal((await post("/~admin/projects", { name: "denied", csrf: "forged" })).status, 403);
-    assert.equal((await post("/~admin/projects", { name: "denied" }, { origin: "https://evil.example" })).status, 403);
-    assert.equal((await get("/~admin/projects", { method: "POST", headers, body: new URLSearchParams({ name: "denied", csrf }) })).status, 403);
+    assert.equal((await post("/admin/projects", { name: "denied", csrf: "forged" })).status, 403);
+    assert.equal((await post("/admin/projects", { name: "denied" }, { origin: "https://evil.example" })).status, 403);
+    assert.equal((await get("/admin/projects", { method: "POST", headers, body: new URLSearchParams({ name: "denied", csrf }) })).status, 403);
     assert.equal(await db.prepare("SELECT count(*) AS count FROM project").first("count"), 0);
     console.log("Operator Worker: CSRF rejection without writes passed");
 
-    const created = await post("/~admin/projects", { name: "admin" });
+    assert.equal((await post("/admin/projects", { name: "admin" })).status, 400);
+    assert.equal(await db.prepare("SELECT count(*) AS count FROM project").first("count"), 0);
+    const created = await post("/admin/projects", { name: "demo" });
     assert.equal(created.status, 303);
-    const id = await db.prepare("SELECT id FROM project WHERE name = 'admin'").first("id");
-    const duplicate = await post("/~admin/projects", { name: "admin" });
+    const id = await db.prepare("SELECT id FROM project WHERE name = 'demo'").first("id");
+    const duplicate = await post("/admin/projects", { name: "demo" });
     assert.equal(duplicate.status, 409);
-    assert.equal((await post(`/~admin/projects/${id}/administrators`, { username: "owner" })).status, 303);
-    assert.equal((await post(`/~admin/projects/${id}/administrators`, { username: "owner" })).status, 409);
+    assert.equal((await post(`/admin/projects/${id}/administrators`, { username: "owner" })).status, 303);
+    assert.equal((await post(`/admin/projects/${id}/administrators`, { username: "owner" })).status, 409);
     const member = await db.prepare("SELECT * FROM project_member WHERE project_id = ?").bind(id).first();
     assert.equal(member.permission_set, 1);
-    assert.equal((await get(`/~admin/projects/${id}`)).status, 200);
+    assert.equal((await get(`/admin/projects/${id}`)).status, 200);
     console.log("Operator Worker: project creation and first administrator passed");
 
     await db.prepare("UPDATE project_member SET permission_set = 7 WHERE project_id = ?").bind(id).run();
-    assert.equal((await post(`/~admin/projects/${id}/administrators/${member.user_id}`, { admin: "false" })).status, 303);
+    assert.equal((await post(`/admin/projects/${id}/administrators/${member.user_id}`, { admin: "false" })).status, 303);
     assert.equal(await db.prepare("SELECT permission_set FROM project_member WHERE project_id = ?").bind(id).first("permission_set"), 6);
-    assert.equal((await post(`/~admin/projects/${id}/administrators/${member.user_id}`, { admin: "true" })).status, 303);
+    assert.equal((await post(`/admin/projects/${id}/administrators/${member.user_id}`, { admin: "true" })).status, 303);
     assert.equal(await db.prepare("SELECT permission_set FROM project_member WHERE project_id = ?").bind(id).first("permission_set"), 7);
-    assert.equal((await post(`/~admin/projects/999/administrators/${member.user_id}`, { admin: "false" })).status, 404);
+    assert.equal((await post(`/admin/projects/999/administrators/${member.user_id}`, { admin: "false" })).status, 404);
     console.log("Operator Worker: permission updates preserve other roles passed");
+
+    // A pre-existing row must not turn encoded /admin into a project route.
+    await db.prepare("INSERT INTO project (name) VALUES ('admin')").run();
+    for (const path of ["/%61dmin/", "/a%64min/", "/%61%64%6d%69%6e/"]) {
+      assert.equal((await get(path)).status, 404);
+    }
+    assert.equal((await get("/admin")).status, 200);
+    assert.equal((await get("/admin/", { headers: {} })).status, 403);
+    console.log("Operator Worker: reserved admin namespace passed");
   } finally {
     await worker.dispose();
   }

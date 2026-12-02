@@ -115,7 +115,7 @@ pub(super) fn router(state: TestState) -> Router {
             state.config.clone(),
             crate::project::middleware::<TestConfig>,
         ));
-    Router::new().nest_service("/~admin", route(state)).nest_service("/{project}", projects)
+    Router::new().nest_service("/admin", route(state)).nest_service("/{project}", projects)
 }
 
 pub(super) fn request(path: &str, jwt: &str) -> axum::http::request::Builder {
@@ -127,7 +127,7 @@ async fn html(response: Response) -> String {
 }
 
 async fn csrf(router: &mut Router, jwt: &str) -> String {
-    let response = router.call(request("/~admin", jwt).body(Body::empty()).unwrap()).await.unwrap();
+    let response = router.call(request("/admin", jwt).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = html(response).await;
     html.split("name=\"csrf\" value=\"").nth(1).unwrap().split('"').next().unwrap().into()
@@ -155,19 +155,19 @@ fn creates_projects_and_bootstraps_administrators_without_discord_login() {
         let mut router = router(state.clone());
         let jwt = token(json!({}), json!({}));
         let csrf = csrf(&mut router, &jwt).await;
-        let response = post(&mut router, "/~admin/projects", &jwt, format!("name=admin&csrf={csrf}")).await;
+        let response = post(&mut router, "/admin/projects", &jwt, format!("name=demo&csrf={csrf}")).await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         let created = db.all_projects().await.unwrap().remove(0);
-        assert_eq!(created.name.as_ref(), "admin");
-        assert_eq!(response.headers()["location"], format!("/~admin/projects/{}?created=true", created.id));
+        assert_eq!(created.name.as_ref(), "demo");
+        assert_eq!(response.headers()["location"], format!("/admin/projects/{}?created=true", created.id));
         assert_eq!(
-            post(&mut router, "/~admin/projects", &jwt, format!("name=admin&csrf={csrf}"))
+            post(&mut router, "/admin/projects", &jwt, format!("name=demo&csrf={csrf}"))
                 .await
                 .status(),
             StatusCode::CONFLICT
         );
         assert_eq!(db.all_projects().await.unwrap().len(), 1);
-        let path = format!("/~admin/projects/{}/administrators", created.id);
+        let path = format!("/admin/projects/{}/administrators", created.id);
         assert_eq!(
             post(&mut router, &path, &jwt, format!("username=owner&csrf={csrf}")).await.status(),
             StatusCode::SEE_OTHER
@@ -180,14 +180,14 @@ fn creates_projects_and_bootstraps_administrators_without_discord_login() {
             StatusCode::CONFLICT
         );
         let page = router
-            .call(request(&format!("/~admin/projects/{}", created.id), &jwt).body(Body::empty()).unwrap())
+            .call(request(&format!("/admin/projects/{}", created.id), &jwt).body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(page.status(), StatusCode::OK);
         assert!(html(page).await.contains("owner"));
-        let existing_project = router.call(request("/admin/", "").body(Body::empty()).unwrap()).await.unwrap();
+        let existing_project = router.call(request("/demo/", "").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(existing_project.status(), StatusCode::OK);
-        assert_eq!(html(existing_project).await, "admin");
+        assert_eq!(html(existing_project).await, "demo");
     });
 }
 
@@ -222,7 +222,7 @@ fn grants_and_revokes_only_the_admin_bit_in_the_selected_project() {
             assert_eq!(
                 post(
                     &mut router,
-                    "/~admin/projects/1/administrators/10",
+                    "/admin/projects/1/administrators/10",
                     &jwt,
                     format!("admin={admin}&csrf={csrf}")
                 )
@@ -248,7 +248,7 @@ fn grants_and_revokes_only_the_admin_bit_in_the_selected_project() {
         assert_eq!(
             post(
                 &mut router,
-                "/~admin/projects/1/administrators/11",
+                "/admin/projects/1/administrators/11",
                 &jwt,
                 format!("admin=true&csrf={csrf}")
             )
@@ -267,9 +267,20 @@ fn rejects_invalid_names_missing_targets_and_unbound_forms_without_writes() {
         let mut router = router(state);
         let jwt = token(json!({}), json!({}));
         let csrf = csrf(&mut router, &jwt).await;
-        for name in ["", "auth", "upload", "%7Eadmin", "%252F", "a%2Fb", "a+b", "%3Cscript%3E"] {
+        for name in [
+            "",
+            "admin",
+            "%61dmin",
+            "auth",
+            "upload",
+            "%7Eadmin",
+            "%252F",
+            "a%2Fb",
+            "a+b",
+            "%3Cscript%3E",
+        ] {
             assert_eq!(
-                post(&mut router, "/~admin/projects", &jwt, format!("name={name}&csrf={csrf}"))
+                post(&mut router, "/admin/projects", &jwt, format!("name={name}&csrf={csrf}"))
                     .await
                     .status(),
                 StatusCode::BAD_REQUEST,
@@ -278,7 +289,7 @@ fn rejects_invalid_names_missing_targets_and_unbound_forms_without_writes() {
         }
         for submitted in ["", "forged"] {
             assert_eq!(
-                post(&mut router, "/~admin/projects", &jwt, format!("name=valid&csrf={submitted}"))
+                post(&mut router, "/admin/projects", &jwt, format!("name=valid&csrf={submitted}"))
                     .await
                     .status(),
                 StatusCode::FORBIDDEN
@@ -286,7 +297,7 @@ fn rejects_invalid_names_missing_targets_and_unbound_forms_without_writes() {
         }
         let other_session = token(json!({"exp":4_102_444_801_i64}), json!({}));
         assert_eq!(
-            post(&mut router, "/~admin/projects", &other_session, format!("name=valid&csrf={csrf}"))
+            post(&mut router, "/admin/projects", &other_session, format!("name=valid&csrf={csrf}"))
                 .await
                 .status(),
             StatusCode::FORBIDDEN
@@ -294,7 +305,7 @@ fn rejects_invalid_names_missing_targets_and_unbound_forms_without_writes() {
         assert_eq!(
             post(
                 &mut router,
-                "/~admin/projects/999/administrators",
+                "/admin/projects/999/administrators",
                 &jwt,
                 format!("username=owner&csrf={csrf}")
             )
@@ -303,7 +314,7 @@ fn rejects_invalid_names_missing_targets_and_unbound_forms_without_writes() {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            post(&mut router, "/~admin/projects", &jwt, format!("name={}&csrf={csrf}", "a".repeat(8192)))
+            post(&mut router, "/admin/projects", &jwt, format!("name={}&csrf={csrf}", "a".repeat(8192)))
                 .await
                 .status(),
             StatusCode::PAYLOAD_TOO_LARGE
@@ -319,35 +330,66 @@ fn route_variants_never_bypass_access_and_get_never_mutates() {
         let db = state.projects();
         let mut router = router(state);
         for path in [
-            "/~admin",
-            "/~admin/",
-            "/~admin/projects",
-            "/~admin/projects/1",
-            "/~admin/no-such-route",
-            "/~admin//projects",
-            "/~admin/../projects",
-            "/%7Eadmin",
-            "/%7eadmin/projects",
-            "/%257Eadmin",
-            "/%7Eadmin%2Fprojects",
-            "/./~admin",
+            "/admin",
+            "/admin/",
+            "/admin/projects",
+            "/admin/projects/1",
+            "/admin/no-such-route",
+            "/admin//projects",
+            "/admin/../projects",
+            "/%61dmin",
+            "/a%64min/projects",
+            "/%2561dmin",
+            "/%61dmin%2Fprojects",
+            "/./admin",
         ] {
             let response = router.call(request(path, "").body(Body::empty()).unwrap()).await.unwrap();
             assert!(!response.status().is_success(), "{path}: {}", response.status());
         }
         let jwt = token(json!({}), json!({}));
-        for path in ["/~admin", "/~admin/"] {
+        for path in ["/~admin", "/~admin/", "/~admin/projects", "/%7Eadmin"] {
+            let response = router.call(request(path, &jwt).body(Body::empty()).unwrap()).await.unwrap();
+            assert!(response.status().is_client_error(), "old route {path}: {}", response.status());
+        }
+        for path in ["/admin", "/admin/"] {
             assert_eq!(
                 router.call(request(path, &jwt).body(Body::empty()).unwrap()).await.unwrap().status(),
                 StatusCode::OK
             );
         }
-        for path in ["/~admin/projects", "/~admin/projects/1/administrators"] {
+        for path in ["/admin/projects", "/admin/projects/1/administrators"] {
             assert_eq!(
                 router.call(request(path, &jwt).body(Body::empty()).unwrap()).await.unwrap().status(),
                 StatusCode::METHOD_NOT_ALLOWED
             );
         }
         assert!(db.all_projects().await.unwrap().is_empty());
+    });
+}
+
+#[test]
+fn admin_namespace_cannot_expose_a_legacy_project_even_when_encoded() {
+    futures::executor::block_on(async {
+        let state = TestState::default();
+        seed_project::insert(&state.config.db(), seed_project::TestProject { id: 1, name: "admin".into() }).await;
+        let mut router = router(state);
+        for path in ["/admin", "/admin/", "/admin/admin"] {
+            assert_eq!(
+                router.call(request(path, "").body(Body::empty()).unwrap()).await.unwrap().status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+        let jwt = token(json!({}), json!({}));
+        let page = router.call(request("/admin", &jwt).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(page.status(), StatusCode::OK);
+        assert!(html(page).await.contains("プロジェクト一覧"));
+        for path in ["/%61dmin/", "/a%64min/", "/%61%64%6d%69%6e/"] {
+            for auth in ["", jwt.as_str()] {
+                assert_eq!(
+                    router.call(request(path, auth).body(Body::empty()).unwrap()).await.unwrap().status(),
+                    StatusCode::NOT_FOUND
+                );
+            }
+        }
     });
 }

@@ -23,7 +23,7 @@ pub async fn router() -> Router {
     let state = seed().await;
     let mut router = Router::new()
         .route("/", axum::routing::get(async || Redirect::to("/demo/")))
-        .nest_service("/~admin", crate::operator::preview(state.clone()));
+        .nest_service("/admin", crate::operator::preview(state.clone()));
     for name in ["demo", "empty"] {
         let project = state.projects().find_project(name).await.unwrap().unwrap();
         let user = state.users().project(project.id).find_member(UserId::new(1)).await.unwrap().unwrap();
