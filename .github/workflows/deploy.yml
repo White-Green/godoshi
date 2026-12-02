@@ -6,7 +6,7 @@ on:
       - main
 
 env:
-  WRANGLER_VERSION: "4.169.0"
+  WRANGLER_VERSION: "4.169.1"
 
 permissions:
   contents: read
