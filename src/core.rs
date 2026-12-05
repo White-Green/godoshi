@@ -4,6 +4,7 @@ pub mod environment;
 pub mod http;
 pub mod metadata;
 pub mod operation_log;
+pub mod operator;
 pub mod project;
 pub mod user;
 

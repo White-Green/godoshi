@@ -7,6 +7,7 @@ use std::io;
 use worker::D1Database;
 
 pub mod discord;
+mod operator;
 #[cfg(feature = "worker-tests")]
 pub mod tests;
 

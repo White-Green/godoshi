@@ -8,7 +8,7 @@ use crate::infrastructure::build::BuildQueue;
 use crate::infrastructure::container;
 use crate::infrastructure::d1::D1Store;
 use crate::infrastructure::environment::{EnvironmentUploaded, R2EnvironmentUploads};
-use crate::{app, auth, project, s3};
+use crate::{app, auth, operator, project, s3};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Response, StatusCode};
@@ -31,6 +31,23 @@ fn start() {
 #[derive(Clone)]
 struct AppState {
     env: Env,
+}
+
+impl operator::access::AccessConfig for AppState {
+    fn access_settings(&self) -> Option<operator::access::AccessSettings> {
+        let setting = |name| {
+            self.env
+                .secret(name)
+                .map(|value| value.to_string())
+                .or_else(|_| self.env.var(name).map(|value| value.to_string()))
+                .ok()
+        };
+        Some(operator::access::AccessSettings {
+            team_domain: setting("CLOUDFLARE_ACCESS_TEAM_DOMAIN")?,
+            audience: setting("CLOUDFLARE_ACCESS_AUD")?,
+            email: setting("ADMIN_EMAIL")?,
+        })
+    }
 }
 
 impl EncryptedCookieKeyProvider for AppState {
@@ -156,6 +173,7 @@ fn router(env: Env) -> Router {
     let auth_layer = axum::middleware::from_fn_with_state(state.clone(), auth::middleware::<AppState>);
     let project_layer = axum::middleware::from_fn_with_state(state.clone(), project::middleware::<AppState>);
     Router::new()
+        .nest_service("/admin", operator::route(state.clone()))
         .nest("/auth", auth::route())
         .nest("/upload", app::upload::route())
         .nest_service(

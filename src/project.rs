@@ -21,6 +21,11 @@ pub async fn middleware<S>(
 where
     S: Config,
 {
+    // The fixed /admin route belongs to the operator. Encoded forms of that name
+    // must not expose a legacy project through the dynamic project route.
+    if project.as_ref() == "admin" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let found = match state.projects().find_project(project.as_ref()).await {
         Ok(id) => id,
         Err(e) => {

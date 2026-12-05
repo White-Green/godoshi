@@ -5,9 +5,57 @@ use crate::worker_tests::TestContext;
 use worker::Env;
 
 pub async fn run(context: &mut TestContext) {
+    context.run(operator_project_creation_is_unique_and_admin_changes_are_scoped).await;
     context.run(metadata_schemas_are_project_specific_and_replaceable).await;
     context.run(test_find_project).await;
     context.run(test_environment_upload_keys).await;
+}
+
+async fn operator_project_creation_is_unique_and_admin_changes_are_scoped(env: Env) {
+    use crate::core::operator::OperatorStore;
+    let store = D1Store(env.d1("TEST_DB").unwrap());
+    let name = || ProjectName::new("admin".into()).unwrap();
+    let (first, second) = futures::join!(store.create_project(name()), store.create_project(name()));
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_ne!(first.is_some(), second.is_some());
+    let alpha = first.or(second).unwrap();
+    assert_eq!(store.all_projects().await.unwrap(), vec![alpha.clone()]);
+    assert_eq!(store.project_by_id(alpha.id).await.unwrap(), Some(alpha.clone()));
+    assert!(store.project_by_id(ProjectId::new(999)).await.unwrap().is_none());
+    let beta = store.create_project(ProjectName::new("beta".into()).unwrap()).await.unwrap().unwrap();
+    let member = store
+        .project(alpha.id)
+        .init_member(
+            Username::new("author".into()).unwrap(),
+            UserPermissionSet::PARTICIPANT | UserPermissionSet::REVIEWER,
+        )
+        .await
+        .unwrap();
+    store
+        .project(beta.id)
+        .init_member(Username::new("author".into()).unwrap(), UserPermissionSet::PARTICIPANT)
+        .await
+        .unwrap();
+    for (admin, expected) in [(true, 7), (true, 7), (false, 6)] {
+        assert!(store.set_project_admin(alpha.id, member.user_id(), admin).await.unwrap());
+        assert_eq!(
+            store
+                .project(alpha.id)
+                .find_member(member.user_id())
+                .await
+                .unwrap()
+                .unwrap()
+                .permissions()
+                .bits(),
+            expected
+        );
+        assert_eq!(
+            store.project(beta.id).find_member(member.user_id()).await.unwrap().unwrap().permissions(),
+            UserPermissionSet::PARTICIPANT
+        );
+    }
+    assert!(!store.set_project_admin(alpha.id, UserId::new(999), true).await.unwrap());
+    assert!(!store.set_project_admin(ProjectId::new(999), member.user_id(), true).await.unwrap());
 }
 
 async fn metadata_schemas_are_project_specific_and_replaceable(env: Env) {

@@ -6,6 +6,7 @@
 !/src
 !/assets
 !/tests
+!/docs
 !/.gitignore
 !/Cargo.lock
 !/Cargo.toml
