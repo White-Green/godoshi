@@ -2,13 +2,11 @@ use crate::auth::AuthState;
 use crate::core::Config;
 use askama::Template;
 use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
-use axum::middleware::Next;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
-use oauth2::url::Url;
 use serde::Deserialize;
 use std::fmt::Display;
+use tower_http::csrf::CsrfLayer;
 
 mod admin;
 mod notice;
@@ -28,23 +26,14 @@ where
         .merge(review::route::<S>())
         .merge(participant::route::<S>())
         .layer(axum::middleware::from_fn(notice::middleware))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), protect::<S>))
+        .layer(axum::middleware::map_response(|mut response: Response| async move {
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+            response
+        }))
+        .layer(CsrfLayer::new())
         .with_state(state)
-}
-
-async fn protect<S: Config>(State(state): State<S>, request: Request, next: Next) -> Response {
-    if !matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD) {
-        let origin = request.headers().get(header::ORIGIN).or_else(|| request.headers().get(header::REFERER));
-        let origin = origin.and_then(|value| value.to_str().ok()).and_then(|value| Url::parse(value).ok());
-        let expected = Url::parse(&state.base_url()).expect("BASE_URL must be a valid URL");
-        if origin.is_none_or(|origin| origin.origin() != expected.origin()) {
-            tracing::warn!(reason = "invalid_origin", "CSRF protection rejected request");
-            return (StatusCode::FORBIDDEN, "ページを開き直して操作してください。").into_response();
-        }
-    }
-    let mut response = next.run(request).await;
-    response.headers_mut().insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
-    response
 }
 
 fn render(auth: &AuthState, pages: &[(&str, &str)], inner: impl Template) -> Response {

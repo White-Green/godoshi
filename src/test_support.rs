@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 mod bucket;
+use crate::core::operator::{OperatorStore, SetProjectAdminResult};
 pub use bucket::MemoryBucket;
 
 pub fn username(name: &str) -> Username {
@@ -150,6 +151,57 @@ impl ProjectStore for MemoryDb {
             .environment_uploads
             .iter()
             .find_map(|(project, stored)| (stored == key).then_some(*project)))
+    }
+}
+impl OperatorStore for MemoryDb {
+    async fn all_projects(&self) -> Result<Vec<Project>, Self::Error> {
+        let mut projects: Vec<_> = self
+            .0
+            .lock()
+            .unwrap()
+            .projects
+            .values()
+            .map(|p| Project {
+                id: ProjectId::new(p.id),
+                name: ProjectName::new(p.name.clone()).unwrap(),
+            })
+            .collect();
+        projects.sort_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
+        Ok(projects)
+    }
+    async fn project_by_id(&self, id: ProjectId) -> Result<Option<Project>, Self::Error> {
+        Ok(self.all_projects().await?.into_iter().find(|p| p.id == id))
+    }
+    async fn create_project(&self, name: ProjectName) -> Result<Project, crate::core::operator::CreateProjectError<Self::Error>> {
+        let mut records = self.0.lock().unwrap();
+        if records.projects.values().any(|p| p.name == name.as_ref()) {
+            return Err(crate::core::operator::CreateProjectError::AlreadyExists);
+        }
+        let id = records.projects.keys().max().copied().unwrap_or(0) + 1;
+        records.projects.insert(
+            id,
+            project::TestProject {
+                id,
+                name: name.as_ref().into(),
+            },
+        );
+        Ok(Project {
+            id: ProjectId::new(id),
+            name,
+        })
+    }
+    async fn set_project_admin(&self, id: ProjectId, user: UserId, admin: bool) -> Result<SetProjectAdminResult, Self::Error> {
+        let mut records = self.0.lock().unwrap();
+        if let Some(row) = records
+            .members
+            .values_mut()
+            .find(|m| ProjectId::new(m.project_id) == id && UserId::new(m.user_id) == user)
+        {
+            row.permission_set = (row.permission_set & !1) | i64::from(admin);
+            Ok(SetProjectAdminResult::Ok)
+        } else {
+            Ok(SetProjectAdminResult::NotFound)
+        }
     }
 }
 fn member(row: &project_member::TestProjectMember) -> ProjectMember {

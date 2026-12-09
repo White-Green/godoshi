@@ -5,6 +5,7 @@ mod auth;
 pub mod core;
 mod encrypted_cookie;
 mod http;
+mod operator;
 mod project;
 mod s3;
 

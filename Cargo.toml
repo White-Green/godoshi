@@ -39,6 +39,7 @@ oauth2 = { default-features = false, features = [
   "timing-resistant-secret-traits",
 ], version = "5.0.0" }
 percent-encoding = "2.3.2"
+ring = { features = ["wasm32_unknown_unknown_js"], version = "0.17.14" }
 rusty-s3 = { default-features = false, features = [
   "rustcrypto",
   "wasm_bindgen",
@@ -52,6 +53,7 @@ smol_str = { features = ["serde"], version = "0.3.6" }
 thiserror = "2.0.21"
 time = { features = ["wasm-bindgen"], version = "0.3.55" }
 tower = "0.5.3"
+tower-http = { features = ["csrf"], version = "0.7.1" }
 tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-subscriber = { default-features = false, features = [
