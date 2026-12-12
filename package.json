@@ -8,7 +8,7 @@
   },
   "devDependencies": {
     "bootstrap": "5.3.9",
-    "miniflare": "5.20260926.1-alpha",
+    "miniflare": "5.20261207.1",
     "wrangler": "4.170.0"
   }
 }
