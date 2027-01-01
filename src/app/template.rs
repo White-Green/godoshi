@@ -42,7 +42,7 @@ struct Breadcrumb<'a> {
 pub struct HtmlTemplate<'a, T: Template> {
     title: &'a str,
     project_name: &'a str,
-    breadcrumbs: SmallVec<[Breadcrumb<'a>; 3]>,
+    breadcrumbs: SmallVec<Breadcrumb<'a>, 3>,
     inner: T,
 }
 
@@ -50,7 +50,7 @@ impl<'a, T: Template> HtmlTemplate<'a, T> {
     /// Pairs of (title, path relative to the project root), from root to current page.
     pub fn new(auth: &'a AuthState, pages: &[(&'a str, &'a str)], inner: T) -> Self {
         let project_name = auth.project.name.as_ref();
-        let mut breadcrumbs = SmallVec::<[Breadcrumb<'a>; 3]>::new();
+        let mut breadcrumbs = SmallVec::<Breadcrumb<'a>, 3>::new();
         if pages.len() > 1 {
             for (index, &(label, path)) in pages.iter().enumerate() {
                 if index == 0 && auth.user.permissions().bits().count_ones() < 2 {
